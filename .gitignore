@@ -1,0 +1,5 @@
+# Local smoke / browser tooling
+.playwright-cli/
+smoke-*.png
+.DS_Store
+*.log

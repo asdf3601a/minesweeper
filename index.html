@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="可推理完成的踩地雷 · No-Guess · 無障礙"
+    />
+    <title>可推理踩地雷</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307080c'/%3E%3Crect x='6' y='6' width='20' height='20' rx='5' fill='%237c9cff' fill-opacity='0.85'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/shell.css" />
+    <link rel="stylesheet" href="css/board.css" />
+    <link rel="stylesheet" href="css/a11y.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#board">跳至棋盤</a>
+
+    <div class="bg-orbs" aria-hidden="true">
+      <span class="orb orb-a"></span>
+      <span class="orb orb-b"></span>
+    </div>
+
+    <div class="app">
+      <div class="console" role="application" aria-label="可推理踩地雷">
+        <header class="console-hud">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">
+              <svg class="brand-mark-svg" viewBox="0 0 16 16" focusable="false">
+                <rect x="1.5" y="1.5" width="5" height="5" rx="1" fill="currentColor" opacity="0.9" />
+                <rect x="9.5" y="1.5" width="5" height="5" rx="1" fill="currentColor" opacity="0.45" />
+                <rect x="1.5" y="9.5" width="5" height="5" rx="1" fill="currentColor" opacity="0.45" />
+                <path
+                  fill="currentColor"
+                  d="M10.2 9.2v5.6h.9V12h2.6l-.7-1.4.7-1.4h-2.6V9.2z"
+                />
+              </svg>
+            </div>
+            <h1>可推理踩地雷</h1>
+            <span
+              class="badge"
+              title="無需猜測即可完成"
+              >No-Guess</span
+            >
+          </div>
+
+          <div class="instruments" aria-label="遊戲狀態">
+            <div class="stat">
+              <span class="stat-label" id="mine-label">
+                <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                  <circle cx="8" cy="8" r="3.2" fill="currentColor" />
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M3.6 12.4l1-1"
+                  />
+                </svg>
+                雷
+              </span>
+              <span
+                class="stat-value is-accent"
+                id="mine-count"
+                aria-labelledby="mine-label"
+                >10</span
+              >
+            </div>
+            <div class="stat">
+              <span class="stat-label" id="time-label">
+                <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                  <circle
+                    cx="8"
+                    cy="8.5"
+                    r="5.2"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                  />
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    d="M8 5.8V8.5l2 1.2M6.2 2.4h3.6"
+                  />
+                </svg>
+                時間
+              </span>
+              <span class="stat-value" id="timer" aria-labelledby="time-label"
+                >000</span
+              >
+            </div>
+          </div>
+        </header>
+
+        <div class="console-controls" role="toolbar" aria-label="遊戲控制">
+          <div id="difficulty" class="segmented" role="group" aria-label="難度">
+            <button type="button" data-difficulty="beginner" aria-pressed="true">
+              初級
+            </button>
+            <button
+              type="button"
+              data-difficulty="intermediate"
+              aria-pressed="false"
+            >
+              中級
+            </button>
+            <button type="button" data-difficulty="expert" aria-pressed="false">
+              高級
+            </button>
+          </div>
+          <button type="button" id="btn-new" class="btn-primary">
+            <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M13.2 8A5.2 5.2 0 1 1 11 3.6"
+              />
+              <path fill="currentColor" d="M10.2 1.6v3.6h3.6" />
+            </svg>
+            <span>新遊戲</span>
+          </button>
+        </div>
+
+        <section class="board-stage" aria-label="棋盤區域">
+          <div class="board-well">
+            <div
+              id="board"
+              class="board"
+              role="grid"
+              aria-label="踩地雷棋盤"
+              aria-describedby="sr-help status-text"
+              aria-busy="false"
+              style="--cols: 9; --rows: 9"
+            ></div>
+          </div>
+
+          <div id="result-overlay" class="result-overlay" hidden>
+            <div
+              class="result-card"
+              role="dialog"
+              aria-labelledby="overlay-title"
+            >
+              <div
+                id="result-icon"
+                class="result-icon"
+                aria-hidden="true"
+              ></div>
+              <h2 id="overlay-title">恭喜</h2>
+              <p id="overlay-desc" class="sr-only" hidden></p>
+              <button type="button" id="btn-play-again" class="btn-primary">
+                <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M13.2 8A5.2 5.2 0 1 1 11 3.6"
+                  />
+                  <path fill="currentColor" d="M10.2 1.6v3.6h3.6" />
+                </svg>
+                <span>再玩一局</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <footer class="console-foot">
+          <p id="status-text" class="status-text">點選任一格開始</p>
+          <p class="help-line" id="help-line">
+            鍵盤：方向鍵 · Enter／空白 · F 插旗 · C 和弦 · N 新遊戲 · 1–3 難度
+          </p>
+        </footer>
+      </div>
+    </div>
+
+    <p id="sr-help" class="sr-only">
+      鍵盤：方向鍵移動；Enter 或空白鍵開啟；F 插旗；C 快速開（和弦）；N 新遊戲；1–3
+      切換難度。
+    </p>
+
+    <div
+      id="live-status"
+      class="sr-only"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
