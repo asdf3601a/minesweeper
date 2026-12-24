@@ -9,6 +9,16 @@ import { buildConstraints } from './subset.js';
 const MAX_COMPONENT = 22;
 
 /**
+ * @typedef {{
+ *   cells: number[],
+ *   hasCount: Uint8Array,
+ *   andMask: Int32Array,
+ *   orMask: Int32Array,
+ *   countOptions: number[],
+ * }} ComponentSummary
+ */
+
+/**
  * @param {number} width
  * @param {number} height
  * @param {Uint8Array} adj
@@ -23,77 +33,95 @@ export function cspForce(width, height, adj, revealed, flagged, totalMines) {
     return { ...forceByGlobalOnly(width, height, revealed, flagged, totalMines), tooHard: false };
   }
 
-  const boundarySet = new Set();
-  for (const c of constraints) {
-    for (const cell of c.cells) boundarySet.add(cell);
+  const total = width * height;
+  const isBoundary = new Uint8Array(total);
+  const boundary = [];
+  for (let i = 0; i < constraints.length; i++) {
+    const cells = constraints[i].cells;
+    for (let j = 0; j < cells.length; j++) {
+      const cell = cells[j];
+      if (!isBoundary[cell]) {
+        isBoundary[cell] = 1;
+        boundary.push(cell);
+      }
+    }
   }
-  const boundary = [...boundarySet].sort((a, b) => a - b);
-  const components = connectedComponents(boundary, constraints);
+  boundary.sort((a, b) => a - b);
+
+  const { comps: components, compOfCell } = connectedComponents(boundary, constraints, total);
 
   let flaggedCount = 0;
-  const total = width * height;
-  for (let i = 0; i < total; i++) if (flagged[i]) flaggedCount++;
-  const remainingMines = totalMines - flaggedCount;
-
   let interior = 0;
   for (let i = 0; i < total; i++) {
-    if (!revealed[i] && !flagged[i] && !boundarySet.has(i)) interior++;
+    if (flagged[i]) flaggedCount++;
+    else if (!revealed[i] && !isBoundary[i]) interior++;
+  }
+  const remainingMines = totalMines - flaggedCount;
+
+  // Group constraints directly by component id (each constraint lies in a single component)
+  /** @type {{ cells: number[], need: number }[][]} */
+  const compConstraints = Array.from({ length: components.length }, () => []);
+  for (let i = 0; i < constraints.length; i++) {
+    const c = constraints[i];
+    const cid = compOfCell[c.cells[0]];
+    if (cid >= 0) compConstraints[cid].push(c);
   }
 
-  /** @type {{ cells: number[], solutions: Uint8Array[], mineCounts: number[] }[]} */
+  /** @type {ComponentSummary[]} */
   const componentResults = [];
   let tooHard = false;
 
-  for (const comp of components) {
+  for (let cid = 0; cid < components.length; cid++) {
+    const comp = components[cid];
     if (comp.length > MAX_COMPONENT) {
       tooHard = true;
       continue;
     }
-    const compSet = new Set(comp);
-    const localConstraints = constraints.filter((c) =>
-      c.cells.every((x) => compSet.has(x)),
-    );
-    const solutions = enumerateComponent(comp, localConstraints);
-    if (solutions.length === 0) continue;
-    const mineCounts = solutions.map((sol) => {
-      let m = 0;
-      for (let i = 0; i < sol.length; i++) m += sol[i];
-      return m;
-    });
-    componentResults.push({ cells: comp, solutions, mineCounts });
+    const summary = enumerateComponentMasks(comp, compConstraints[cid]);
+    if (summary.countOptions.length === 0) continue;
+    componentResults.push(summary);
   }
 
   const mineSet = new Set();
   const safeSet = new Set();
 
-  function forceFromResults(results) {
+  /**
+   * @param {ComponentSummary[]} results
+   * @param {Uint8Array[] | null} allowedCounts
+   */
+  function forceFromSummaries(results, allowedCounts) {
     mineSet.clear();
     safeSet.clear();
-    for (const cr of results) {
-      const { cells, solutions } = cr;
-      if (!solutions.length) continue;
+    for (let r = 0; r < results.length; r++) {
+      const { cells, andMask, orMask, countOptions } = results[r];
+      const allowed = allowedCounts ? allowedCounts[r] : null;
       const k = cells.length;
-      const alwaysMine = new Uint8Array(k).fill(1);
-      const alwaysSafe = new Uint8Array(k).fill(1);
-      for (const sol of solutions) {
-        for (let i = 0; i < k; i++) {
-          if (sol[i]) alwaysSafe[i] = 0;
-          else alwaysMine[i] = 0;
-        }
+      const fullMask = (1 << k) - 1;
+      let combinedAnd = fullMask;
+      let combinedOr = 0;
+      let any = false;
+      for (let idx = 0; idx < countOptions.length; idx++) {
+        const m = countOptions[idx];
+        if (allowed && !allowed[m]) continue;
+        combinedAnd &= andMask[m];
+        combinedOr |= orMask[m];
+        any = true;
       }
+      if (!any) continue;
       for (let i = 0; i < k; i++) {
-        if (alwaysMine[i]) mineSet.add(cells[i]);
-        if (alwaysSafe[i]) safeSet.add(cells[i]);
+        const bit = 1 << i;
+        if (combinedAnd & bit) mineSet.add(cells[i]);
+        if ((combinedOr & bit) === 0) safeSet.add(cells[i]);
       }
     }
   }
 
-  forceFromResults(componentResults);
+  forceFromSummaries(componentResults, null);
 
   // Partial enumeration cannot account for the mines in skipped components.
   if (componentResults.length === components.length && components.length <= 8) {
-    const filtered = filterByGlobalMines(componentResults, remainingMines, interior);
-    if (filtered) forceFromResults(filtered);
+    const allowed = filterAllowedCountsByGlobalMines(componentResults, remainingMines, interior);
+    if (allowed) forceFromSummaries(componentResults, allowed);
   }
 
   const globalOnly = forceByGlobalOnly(width, height, revealed, flagged, totalMines);
@@ -132,39 +160,45 @@ function forceByGlobalOnly(width, height, revealed, flagged, totalMines) {
 /**
  * @param {number[]} boundary
  * @param {{ cells: number[] }[]} constraints
- * @returns {number[][]}
+ * @param {number} total
+ * @returns {{ comps: number[][], compOfCell: Int32Array }}
  */
-function connectedComponents(boundary, constraints) {
-  /** @type {Map<number, Set<number>>} */
-  const graph = new Map();
-  for (const b of boundary) graph.set(b, new Set());
+function connectedComponents(boundary, constraints, total) {
+  /** @type {Map<number, number[]>} */
+  const adjList = new Map();
+  for (let i = 0; i < boundary.length; i++) adjList.set(boundary[i], []);
 
-  for (const c of constraints) {
-    for (let i = 0; i < c.cells.length; i++) {
-      for (let j = i + 1; j < c.cells.length; j++) {
-        const a = c.cells[i];
-        const b = c.cells[j];
-        if (graph.has(a) && graph.has(b)) {
-          graph.get(a).add(b);
-          graph.get(b).add(a);
-        }
-      }
+  for (let ci = 0; ci < constraints.length; ci++) {
+    const cells = constraints[ci].cells;
+    if (cells.length < 2) continue;
+    // Star edges from cells[0] connect the same component with O(k) edges instead of O(k^2)
+    const root = cells[0];
+    const rootAdj = adjList.get(root);
+    for (let i = 1; i < cells.length; i++) {
+      const v = cells[i];
+      rootAdj.push(v);
+      adjList.get(v).push(root);
     }
   }
 
-  const seen = new Set();
+  const compOfCell = new Int32Array(total).fill(-1);
   const comps = [];
-  for (const start of boundary) {
-    if (seen.has(start)) continue;
-    const stack = [start];
+  const stack = [];
+  for (let i = 0; i < boundary.length; i++) {
+    const start = boundary[i];
+    if (compOfCell[start] !== -1) continue;
+    const cid = comps.length;
     const comp = [];
-    seen.add(start);
+    compOfCell[start] = cid;
+    stack.push(start);
     while (stack.length) {
       const u = stack.pop();
       comp.push(u);
-      for (const v of graph.get(u) || []) {
-        if (!seen.has(v)) {
-          seen.add(v);
+      const nexts = adjList.get(u);
+      for (let j = 0; j < nexts.length; j++) {
+        const v = nexts[j];
+        if (compOfCell[v] === -1) {
+          compOfCell[v] = cid;
           stack.push(v);
         }
       }
@@ -172,155 +206,140 @@ function connectedComponents(boundary, constraints) {
     comp.sort((a, b) => a - b);
     comps.push(comp);
   }
-  return comps;
+  return { comps, compOfCell };
 }
 
 /**
+ * Enumerate all valid mine assignments for a connected component of size n <= 22,
+ * accumulating per-mine-count AND/OR bitmasks directly instead of storing every solution.
  * @param {number[]} cells
  * @param {{ cells: number[], need: number }[]} constraints
- * @returns {Uint8Array[]}
+ * @returns {ComponentSummary}
  */
-function enumerateComponent(cells, constraints) {
+function enumerateComponentMasks(cells, constraints) {
   const n = cells.length;
-  /** @type {Map<number, number>} */
-  const indexOf = new Map(cells.map((c, i) => [c, i]));
+  const fullMask = (1 << n) - 1;
+  const hasCount = new Uint8Array(n + 1);
+  const andMask = new Int32Array(n + 1).fill(fullMask);
+  const orMask = new Int32Array(n + 1);
 
-  /** @type {{ indices: number[], need: number }[]} */
-  const local = [];
-  for (const c of constraints) {
-    const indices = [];
+  if (n === 0) {
+    hasCount[0] = 1;
+    return { cells, hasCount, andMask, orMask, countOptions: [0] };
+  }
+
+  /** @type {Map<number, number>} */
+  const indexOf = new Map();
+  for (let i = 0; i < n; i++) indexOf.set(cells[i], i);
+
+  const m = constraints.length;
+  const cNeed = new Int8Array(m);
+  const cRem = new Int8Array(m);
+  const cPlaced = new Int8Array(m);
+  /** @type {number[][]} */
+  const constraintsAt = Array.from({ length: n }, () => []);
+  let validCount = 0;
+
+  for (let i = 0; i < m; i++) {
+    const c = constraints[i];
+    const localIdx = [];
     let ok = true;
-    for (const cell of c.cells) {
-      const idx = indexOf.get(cell);
+    for (let j = 0; j < c.cells.length; j++) {
+      const idx = indexOf.get(c.cells[j]);
       if (idx === undefined) {
         ok = false;
         break;
       }
-      indices.push(idx);
+      localIdx.push(idx);
     }
     if (!ok) continue;
-    local.push({ indices, need: c.need });
-  }
-
-  /** @type {Uint8Array[]} */
-  const solutions = [];
-  const assignment = new Uint8Array(n);
-
-  function consistent(pos) {
-    for (const { indices, need } of local) {
-      let mines = 0;
-      let open = 0;
-      for (const i of indices) {
-        if (i < pos) mines += assignment[i];
-        else open++;
-      }
-      if (mines > need) return false;
-      if (mines + open < need) return false;
+    const cid = validCount++;
+    cNeed[cid] = c.need;
+    cRem[cid] = localIdx.length;
+    cPlaced[cid] = 0;
+    for (let j = 0; j < localIdx.length; j++) {
+      constraintsAt[localIdx[j]].push(cid);
     }
-    return true;
   }
 
-  function dfs(pos) {
+  function dfs(pos, bits, mines) {
     if (pos === n) {
-      for (const { indices, need } of local) {
-        let mines = 0;
-        for (const i of indices) mines += assignment[i];
-        if (mines !== need) return;
-      }
-      solutions.push(assignment.slice());
+      hasCount[mines] = 1;
+      andMask[mines] &= bits;
+      orMask[mines] |= bits;
       return;
     }
-    assignment[pos] = 0;
-    if (consistent(pos + 1)) dfs(pos + 1);
-    assignment[pos] = 1;
-    if (consistent(pos + 1)) dfs(pos + 1);
-  }
+    const list = constraintsAt[pos];
+    const len = list.length;
 
-  // Fast path: full bit enumeration for n ≤ 16
-  if (n <= 16 && local.length) {
-    const masks = local.map(({ indices }) => {
-      let m = 0;
-      for (const i of indices) m |= 1 << i;
-      return m;
-    });
-    const needs = local.map((l) => l.need);
-    const limit = 1 << n;
-    outer: for (let bits = 0; bits < limit; bits++) {
-      for (let ci = 0; ci < masks.length; ci++) {
-        if (popcount(bits & masks[ci]) !== needs[ci]) continue outer;
-      }
-      const sol = new Uint8Array(n);
-      for (let i = 0; i < n; i++) {
-        if (bits & (1 << i)) sol[i] = 1;
-      }
-      solutions.push(sol);
+    // Try 0 (safe)
+    let ok0 = true;
+    for (let j = 0; j < len; j++) {
+      const cid = list[j];
+      const rem = --cRem[cid];
+      if (cPlaced[cid] + rem < cNeed[cid]) ok0 = false;
     }
-    return solutions;
+    if (ok0) dfs(pos + 1, bits, mines);
+
+    // Try 1 (mine) — cRem is already decremented by 1
+    let ok1 = true;
+    for (let j = 0; j < len; j++) {
+      const cid = list[j];
+      const placed = ++cPlaced[cid];
+      if (placed > cNeed[cid] || placed + cRem[cid] < cNeed[cid]) ok1 = false;
+    }
+    if (ok1) dfs(pos + 1, bits | (1 << pos), mines + 1);
+
+    // Restore state
+    for (let j = 0; j < len; j++) {
+      const cid = list[j];
+      cPlaced[cid]--;
+      cRem[cid]++;
+    }
   }
 
-  if (n === 0) return [new Uint8Array(0)];
-  dfs(0);
-  return solutions;
-}
+  dfs(0, 0, 0);
 
-function popcount(x) {
-  x = x - ((x >>> 1) & 0x55555555);
-  x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
-  return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+  const countOptions = [];
+  for (let k = 0; k <= n; k++) {
+    if (hasCount[k]) countOptions.push(k);
+  }
+  return { cells, hasCount, andMask, orMask, countOptions };
 }
 
 /**
- * @param {{ cells: number[], solutions: Uint8Array[], mineCounts: number[] }[]} componentResults
+ * Determine which per-component mine counts participate in at least one globally valid assignment.
+ * @param {ComponentSummary[]} componentResults
  * @param {number} remainingMines
  * @param {number} interior
+ * @returns {Uint8Array[] | null}
  */
-function filterByGlobalMines(componentResults, remainingMines, interior) {
+function filterAllowedCountsByGlobalMines(componentResults, remainingMines, interior) {
   const m = componentResults.length;
-  if (m === 0) return componentResults;
+  if (m === 0) return null;
 
-  const countOptions = componentResults.map((cr) => {
-    const set = new Set(cr.mineCounts);
-    return [...set].sort((a, b) => a - b);
-  });
-
-  /** @type {number[][]} */
-  const viableTuples = [];
-  const path = [];
+  const allowed = componentResults.map((cr) => new Uint8Array(cr.cells.length + 1));
+  const path = new Int8Array(m);
+  let foundAny = false;
 
   function rec(idx, sum) {
     if (idx === m) {
       const interiorMines = remainingMines - sum;
       if (interiorMines >= 0 && interiorMines <= interior) {
-        viableTuples.push(path.slice());
+        foundAny = true;
+        for (let i = 0; i < m; i++) allowed[i][path[i]] = 1;
       }
       return;
     }
-    for (const c of countOptions[idx]) {
-      if (sum + c > remainingMines) continue;
-      path.push(c);
+    const opts = componentResults[idx].countOptions;
+    for (let i = 0; i < opts.length; i++) {
+      const c = opts[i];
+      if (sum + c > remainingMines) break;
+      path[idx] = c;
       rec(idx + 1, sum + c);
-      path.pop();
     }
   }
   rec(0, 0);
 
-  if (viableTuples.length === 0) return null;
-
-  const allowedCounts = countOptions.map(() => new Set());
-  for (const tuple of viableTuples) {
-    for (let i = 0; i < m; i++) allowedCounts[i].add(tuple[i]);
-  }
-
-  return componentResults.map((cr, i) => {
-    const allowed = allowedCounts[i];
-    const solutions = [];
-    const mineCounts = [];
-    for (let s = 0; s < cr.solutions.length; s++) {
-      if (allowed.has(cr.mineCounts[s])) {
-        solutions.push(cr.solutions[s]);
-        mineCounts.push(cr.mineCounts[s]);
-      }
-    }
-    return { cells: cr.cells, solutions, mineCounts };
-  });
+  return foundAny ? allowed : null;
 }

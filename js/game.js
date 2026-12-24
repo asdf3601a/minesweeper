@@ -161,8 +161,8 @@ export class Game {
       return;
     }
 
-    this.mineMap = Uint8Array.from(result.mineMap);
-    this.adj = Uint8Array.from(result.adj);
+    this.mineMap = result.mineMap instanceof Uint8Array ? result.mineMap : Uint8Array.from(result.mineMap);
+    this.adj = result.adj instanceof Uint8Array ? result.adj : Uint8Array.from(result.adj);
     this.phase = 'playing';
     this._startTimer();
     floodReveal(this.width, this.height, this.adj, this.revealed, index, this.flagged);

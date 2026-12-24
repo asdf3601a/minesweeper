@@ -23,7 +23,7 @@ npx --yes serve -l 8080
 
 ## 測試
 
-使用 Node.js 22.7 以上版本執行 `node --test`，涵蓋首格安全、插旗、快開、勝負、求解器及開局失敗處理。遊戲本身不需要 Node.js。
+使用 Node.js 22（22.7+）或最新 Node.js 24 LTS 執行 `node --test`，涵蓋首格安全、插旗、快開、勝負、求解器及開局失敗處理。遊戲本身不需要 Node.js。
 
 業務邏輯測試採用固定的 [expected fixture](tests/fixtures/game.json)。預期結果由規則手寫，避免用受測程式產生答案。相同規則的邊界情境共用一個測試，總數維持在 10 個以內。
 

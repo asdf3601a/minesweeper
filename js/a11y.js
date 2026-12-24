@@ -11,18 +11,25 @@ import { t } from './i18n.js';
  */
 export function setupGridKeyboard(grid, game, actions) {
   let focusIndex = 0;
+  /** @type {HTMLElement | null} */
+  let activeBtn = null;
 
   function cellButton(index) {
+    const r = (index / game.width) | 0;
+    const c = index % game.width;
+    const direct = grid.children[r]?.children[c];
+    if (direct && Number(direct.dataset?.index) === index) return direct;
     return grid.querySelector(`[data-index="${index}"]`);
   }
 
   function setFocus(index, focusDom = true) {
     const total = game.width * game.height;
     if (index < 0 || index >= total) return;
-    const prev = cellButton(focusIndex);
+    const prev = activeBtn?.isConnected ? activeBtn : cellButton(focusIndex);
     if (prev) prev.tabIndex = -1;
     focusIndex = index;
     const next = cellButton(focusIndex);
+    activeBtn = next;
     if (next) {
       next.tabIndex = 0;
       if (focusDom) next.focus();
@@ -38,7 +45,9 @@ export function setupGridKeyboard(grid, game, actions) {
   }
 
   grid.addEventListener('focusin', (e) => {
-    if (e.target.hasAttribute('data-index')) setFocus(Number(e.target.dataset.index), false);
+    if (e.target instanceof HTMLElement && e.target.hasAttribute('data-index')) {
+      setFocus(Number(e.target.dataset.index), false);
+    }
   });
 
   grid.addEventListener('keydown', (e) => {
@@ -110,12 +119,12 @@ export function setupGridKeyboard(grid, game, actions) {
     syncTabIndex() {
       const total = game.width * game.height;
       if (focusIndex >= total) focusIndex = 0;
-      const previous = grid.querySelector('[tabindex="0"]');
       const current = cellButton(focusIndex);
-      if (previous !== current) {
-        if (previous) previous.tabIndex = -1;
-        if (current) current.tabIndex = 0;
-      }
+      if (activeBtn === current && current?.isConnected && current.tabIndex === 0) return;
+      const previous = activeBtn?.isConnected ? activeBtn : grid.querySelector('[tabindex="0"]');
+      if (previous && previous !== current) previous.tabIndex = -1;
+      if (current) current.tabIndex = 0;
+      activeBtn = current;
     },
   };
 }

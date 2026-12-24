@@ -3,11 +3,14 @@
  * If A's unknown cells ⊆ B's, then B\A must contain exactly mB − mA mines.
  */
 
-import { neighbors } from '../board.js';
+import { getNeighborTable } from '../board.js';
 
 /**
- * @typedef {{ cells: number[], need: number, key: string }} Constraint
+ * @typedef {{ cells: number[], need: number }} Constraint
  */
+
+const extraBuf = new Int16Array(8);
+let markBuf = new Uint8Array(512);
 
 /**
  * @param {number} width
@@ -19,6 +22,7 @@ import { neighbors } from '../board.js';
  */
 export function buildConstraints(width, height, adj, revealed, flagged) {
   const total = width * height;
+  const { offsets, indices } = getNeighborTable(width, height);
   /** @type {Constraint[]} */
   const list = [];
 
@@ -27,7 +31,8 @@ export function buildConstraints(width, height, adj, revealed, flagged) {
 
     const cells = [];
     let flagCount = 0;
-    for (const j of neighbors(width, height, i)) {
+    for (let k = offsets[i], end = offsets[i + 1]; k < end; k++) {
+      const j = indices[k];
       if (flagged[j]) flagCount++;
       else if (!revealed[j]) cells.push(j);
     }
@@ -35,8 +40,8 @@ export function buildConstraints(width, height, adj, revealed, flagged) {
     if (cells.length === 0) continue;
     if (need < 0 || need > cells.length) continue;
 
-    cells.sort((a, b) => a - b);
-    list.push({ cells, need, key: cells.join(',') });
+    // getNeighborTable stores neighbors in strictly ascending order, so cells is already sorted.
+    list.push({ cells, need });
   }
   return list;
 }
@@ -50,59 +55,64 @@ export function buildConstraints(width, height, adj, revealed, flagged) {
  * @returns {{ mines: number[], safe: number[] }}
  */
 export function subsetLogic(width, height, adj, revealed, flagged) {
-  const constraints = buildConstraints(width, height, adj, revealed, flagged);
-  const mineSet = new Set();
-  const safeSet = new Set();
+  const total = width * height;
+  if (markBuf.length < total) markBuf = new Uint8Array(total);
+  else markBuf.fill(0, 0, total);
 
+  const constraints = buildConstraints(width, height, adj, revealed, flagged);
   const n = constraints.length;
+
   for (let a = 0; a < n; a++) {
+    const A = constraints[a];
+    const aCells = A.cells;
+    const aLen = aCells.length;
+    const aMin = aCells[0];
+    const aMax = aCells[aLen - 1];
+
     for (let b = 0; b < n; b++) {
       if (a === b) continue;
-      const A = constraints[a];
       const B = constraints[b];
-      if (A.cells.length > B.cells.length) continue;
+      const bCells = B.cells;
+      const bLen = bCells.length;
+      if (aLen >= bLen) continue;
+      if (aMin < bCells[0] || aMax > bCells[bLen - 1]) continue;
 
-      // A.cells ⊆ B.cells?
+      // Single-pass two-pointer check: A.cells ⊂ B.cells, collecting B \ A into extraBuf
+      let ai = 0;
+      let extraLen = 0;
       let subset = true;
-      let bi = 0;
-      for (let ai = 0; ai < A.cells.length; ai++) {
-        const v = A.cells[ai];
-        while (bi < B.cells.length && B.cells[bi] < v) bi++;
-        if (bi >= B.cells.length || B.cells[bi] !== v) {
+      for (let bi = 0; bi < bLen; bi++) {
+        const bv = bCells[bi];
+        if (ai < aLen && aCells[ai] === bv) {
+          ai++;
+        } else if (ai < aLen && aCells[ai] < bv) {
           subset = false;
           break;
+        } else {
+          extraBuf[extraLen++] = bv;
         }
       }
-      if (!subset) continue;
-      // Equal sets: only useful if need differs (inconsistency) — skip equal
-      if (A.cells.length === B.cells.length) continue;
+      if (!subset || ai !== aLen) continue;
 
-      const extra = [];
-      const aSet = new Set(A.cells);
-      for (const c of B.cells) {
-        if (!aSet.has(c)) extra.push(c);
-      }
       const extraNeed = B.need - A.need;
-      if (extraNeed < 0 || extraNeed > extra.length) continue;
+      if (extraNeed < 0 || extraNeed > extraLen) continue;
 
       if (extraNeed === 0) {
-        for (const c of extra) safeSet.add(c);
-      } else if (extraNeed === extra.length) {
-        for (const c of extra) mineSet.add(c);
+        for (let e = 0; e < extraLen; e++) markBuf[extraBuf[e]] |= 1;
+      } else if (extraNeed === extraLen) {
+        for (let e = 0; e < extraLen; e++) markBuf[extraBuf[e]] |= 2;
       }
     }
   }
 
-  // Remove conflicts (prefer neither if conflict — rare)
-  for (const m of mineSet) {
-    if (safeSet.has(m)) {
-      mineSet.delete(m);
-      safeSet.delete(m);
-    }
+  const mines = [];
+  const safe = [];
+  for (let i = 0; i < total; i++) {
+    const m = markBuf[i];
+    // Skip conflicts (m === 3) to match original conflict removal
+    if (m === 2) mines.push(i);
+    else if (m === 1) safe.push(i);
   }
 
-  return {
-    mines: [...mineSet],
-    safe: [...safeSet],
-  };
+  return { mines, safe };
 }

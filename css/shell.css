@@ -78,6 +78,7 @@ main {
 .art {
   position: absolute;
   width: min(16vw, 254px, 43vw - 50%);
+  height: auto;
   bottom: 9%;
   user-select: none;
   pointer-events: none;

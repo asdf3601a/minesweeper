@@ -21,6 +21,8 @@ export class BoardGenerator {
   constructor() {
     /** @type {Worker | null} */
     this.worker = null;
+    /** @type {boolean} */
+    this._warmed = false;
     /** @type {number} */
     this._seq = 0;
     /** @type {Map<number, { resolve: Function, reject: Function, onProgress?: Function }>} */
@@ -29,11 +31,17 @@ export class BoardGenerator {
 
   _ensureWorker() {
     if (this.worker) return;
-    this.worker = new Worker(new URL('../workers/generate-worker.js', import.meta.url), {
+    this._warmed = false;
+    const worker = new Worker(new URL('../workers/generate-worker.js', import.meta.url), {
       type: 'module',
     });
-    this.worker.onmessage = (ev) => {
+    worker.onmessage = (ev) => {
+      if (this.worker !== worker) return;
       const data = ev.data;
+      if (data.type === 'ready') {
+        this._warmed = true;
+        return;
+      }
       if (data.type === 'progress') {
         const p = this._pending.get(data.id);
         if (p?.onProgress) p.onProgress(data);
@@ -46,13 +54,31 @@ export class BoardGenerator {
         p.resolve(data.result);
       }
     };
-    this.worker.onerror = (err) => {
+    worker.onerror = (err) => {
+      if (this.worker !== worker) return;
+      worker.terminate();
+      this.worker = null;
+      this._warmed = false;
       for (const [, p] of this._pending) {
         p.reject(err);
       }
       this._pending.clear();
-      this.worker = null;
     };
+    this.worker = worker;
+  }
+
+  /**
+   * Preload the Worker and its solver modules during idle time without generating a board.
+   */
+  warmup() {
+    if (typeof Worker === 'undefined' || this.worker) return;
+    try {
+      this._ensureWorker();
+      this.worker.postMessage({ type: 'warmup' });
+    } catch {
+      this.worker = null;
+      this._warmed = false;
+    }
   }
 
   /**
@@ -70,12 +96,14 @@ export class BoardGenerator {
   }
 
   /**
-   * Cancel in-flight work by terminating the worker.
+   * Cancel in-flight work by terminating the worker; keep idle worker alive for reuse.
    */
   cancel() {
+    if (this._pending.size === 0) return;
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;
+      this._warmed = false;
     }
     for (const [, p] of this._pending) {
       p.reject(new Error('cancelled'));

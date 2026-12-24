@@ -10,6 +10,13 @@
     <link rel="stylesheet" href="css/shell.css" />
     <link rel="stylesheet" href="css/board.css" />
     <link rel="stylesheet" href="css/a11y.css" />
+    <link rel="modulepreload" href="js/main.js" />
+    <link rel="modulepreload" href="js/game.js" />
+    <link rel="modulepreload" href="js/ui.js" />
+    <link rel="modulepreload" href="js/a11y.js" />
+    <link rel="modulepreload" href="js/i18n.js" />
+    <link rel="modulepreload" href="js/board.js" />
+    <link rel="modulepreload" href="js/generator.js" />
   </head>
   <body>
     <a class="skip-link" href="#board">跳至棋盤</a>
@@ -42,8 +49,8 @@
       </div>
 
       <section class="console" aria-label="遊戲區">
-        <img class="art buddy" src="assets/buddy.svg" alt="" />
-        <img class="art hill" src="assets/hill.svg" alt="" />
+        <img class="art buddy" src="assets/buddy.svg" alt="" width="260" height="300" decoding="async" />
+        <img class="art hill" src="assets/hill.svg" alt="" width="260" height="300" decoding="async" />
         <div class="score">
           <div class="stat" title="剩餘地雷">
             <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -71,7 +78,12 @@
         </div>
         <div class="board-well">
           <div id="board" class="board" role="grid" aria-label="踩地雷棋盤"
-            aria-describedby="sr-help status-text" aria-busy="false"></div>
+            aria-describedby="sr-help status-text" aria-busy="true">
+            <div class="board-placeholder" role="status">
+              <span class="board-loading-msg">準備中…</span>
+              <noscript><style>.board-loading-msg{display:none}</style>請啟用 JavaScript 才能遊玩踩地雷。</noscript>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -110,6 +122,14 @@
     </dialog>
     <p id="sr-help" class="sr-only">方向鍵移動，Enter 或空白鍵翻開，F 插旗，C 快開，N 新遊戲，1 到 3 切換難度。</p>
     <div id="live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="js/main.js"></script>
+    <script>
+      function __boardLoadFailed() {
+        const box = document.querySelector('#board .board-placeholder');
+        if (!box) return;
+        box.setAttribute('role', 'alert');
+        box.innerHTML = '<span>遊戲載入失敗，請重試。</span><button type="button" class="board-retry" onclick="location.reload()">重新載入</button>';
+      }
+    </script>
+    <script type="module" src="js/main.js" onerror="__boardLoadFailed()"></script>
   </body>
 </html>

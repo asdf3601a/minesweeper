@@ -3,7 +3,10 @@
  * For each revealed number: all-mines or all-safe among covered unflagged neighbors.
  */
 
-import { neighbors } from '../board.js';
+import { getNeighborTable } from '../board.js';
+
+const unknownBuf = new Int16Array(8);
+let markBuf = new Uint8Array(512);
 
 /**
  * @param {number} width
@@ -15,38 +18,43 @@ import { neighbors } from '../board.js';
  */
 export function singlePoint(width, height, adj, revealed, flagged) {
   const total = width * height;
+  if (markBuf.length < total) markBuf = new Uint8Array(total);
+  else markBuf.fill(0, 0, total);
+
+  const { offsets, indices } = getNeighborTable(width, height);
   const mines = [];
   const safe = [];
-  const mineSet = new Set();
-  const safeSet = new Set();
 
   for (let i = 0; i < total; i++) {
     if (!revealed[i] || adj[i] === 0 || adj[i] === 9) continue;
 
-    const unknown = [];
+    let uLen = 0;
     let flagCount = 0;
-    for (const j of neighbors(width, height, i)) {
+    for (let k = offsets[i], end = offsets[i + 1]; k < end; k++) {
+      const j = indices[k];
       if (flagged[j]) {
         flagCount++;
       } else if (!revealed[j]) {
-        unknown.push(j);
+        unknownBuf[uLen++] = j;
       }
     }
 
     const need = adj[i] - flagCount;
-    if (need < 0 || need > unknown.length) continue;
+    if (need < 0 || need > uLen) continue;
 
     if (need === 0) {
-      for (const j of unknown) {
-        if (!safeSet.has(j) && !flagged[j]) {
-          safeSet.add(j);
+      for (let u = 0; u < uLen; u++) {
+        const j = unknownBuf[u];
+        if ((markBuf[j] & 1) === 0 && !flagged[j]) {
+          markBuf[j] |= 1;
           safe.push(j);
         }
       }
-    } else if (need === unknown.length) {
-      for (const j of unknown) {
-        if (!mineSet.has(j) && !flagged[j]) {
-          mineSet.add(j);
+    } else if (need === uLen) {
+      for (let u = 0; u < uLen; u++) {
+        const j = unknownBuf[u];
+        if ((markBuf[j] & 2) === 0 && !flagged[j]) {
+          markBuf[j] |= 2;
           mines.push(j);
         }
       }

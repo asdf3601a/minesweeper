@@ -1,4 +1,5 @@
 import { Game } from './game.js';
+import { sharedGenerator } from './generator.js';
 import { t } from './i18n.js';
 import { renderBoard, renderChrome, renderTime } from './ui.js';
 import { setupGridKeyboard, announce } from './a11y.js';
@@ -114,3 +115,10 @@ function playTone(frequency) {
 
 refresh();
 announce(live, t.statusReady);
+
+const scheduleWarmup = () => sharedGenerator.warmup();
+if (typeof requestIdleCallback === 'function') {
+  requestIdleCallback(scheduleWarmup, { timeout: 1500 });
+} else {
+  setTimeout(scheduleWarmup, 0);
+}
