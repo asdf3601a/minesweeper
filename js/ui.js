@@ -5,12 +5,14 @@
 import { t } from './i18n.js';
 import { cellAriaLabel } from './a11y.js';
 
-const FLAG_SVG = `<svg class="icon-flag" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 1v14h1.5V9H11l-1.2-2.5L11 4H4.5V1H3z"/></svg>`;
-const MINE_SVG = `<svg class="icon-mine" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="4" fill="currentColor"/><path stroke="currentColor" stroke-width="1.5" d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.5 1.5M11.5 11.5L13 13M13 3l-1.5 1.5M3 13l1.5-1.5"/></svg>`;
-
-/** Result overlay: trophy (win) / mine (loss) */
-const WIN_ICON_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7 3h10v2h2.5a1.5 1.5 0 0 1 1.5 1.5V8a4.5 4.5 0 0 1-4.2 4.49A5.01 5.01 0 0 1 13 15.9V17h3v2H8v-2h3v-1.1a5.01 5.01 0 0 1-3.8-3.41A4.5 4.5 0 0 1 3 8V6.5A1.5 1.5 0 0 1 4.5 5H7V3zm0 4H4.5V8A2.5 2.5 0 0 0 7 10.5V7zm10 3.5A2.5 2.5 0 0 0 19.5 8V7H17v3.5zM8 21h8v2H8v-2z"/></svg>`;
-const LOST_ICON_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="5" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M5.6 18.4l1.8-1.8"/></svg>`;
+const FLAG_SVG = `<svg viewBox="0 0 32 32" aria-hidden="true">
+  <path fill="#ff6359" d="M7 5c7-6 11 5 20 0v14c-9 5-13-6-20 0Z"/>
+  <path d="M7 4v24m-4 0h10"/>
+</svg>`;
+const MINE_SVG = `<svg viewBox="0 0 16 16" aria-hidden="true">
+  <circle cx="8" cy="8" r="4" fill="currentColor"/>
+  <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.5 1.5M11.5 11.5L13 13M13 3l-1.5 1.5M3 13l1.5-1.5"/>
+</svg>`;
 
 /**
  * @param {import('./game.js').Game} game
@@ -19,7 +21,6 @@ const LOST_ICON_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="fa
  */
 export function renderBoard(game, grid, handlers) {
   const { width, height } = game;
-  const total = width * height;
 
   grid.setAttribute('aria-rowcount', String(height));
   grid.setAttribute('aria-colcount', String(width));
@@ -60,7 +61,7 @@ export function renderBoard(game, grid, handlers) {
         });
         btn.addEventListener('contextmenu', (e) => {
           e.preventDefault();
-          handlers.onFlag(i);
+          if (!touching && !e.sourceCapabilities?.firesTouchEvents) handlers.onFlag(i);
         });
         btn.addEventListener('auxclick', (e) => {
           if (e.button === 1) {
@@ -74,27 +75,27 @@ export function renderBoard(game, grid, handlers) {
           handlers.onChord(i);
         });
 
-        // Touch long-press flag
-        let pressTimer = null;
-        btn.addEventListener(
-          'touchstart',
-          (e) => {
-            pressTimer = setTimeout(() => {
-              pressTimer = null;
-              handlers.onFlag(i);
-            }, 450);
-          },
-          { passive: true },
-        );
-        const clearPress = () => {
-          if (pressTimer) {
-            clearTimeout(pressTimer);
-            pressTimer = null;
-          }
+        // Native contextmenu and synthetic clicks can follow the same long press.
+        let touching = false;
+        let held = false;
+        let pressTimer;
+        btn.addEventListener('touchstart', (e) => {
+          touching = true;
+          held = false;
+          if (e.touches.length !== 1) return;
+          pressTimer = setTimeout(() => {
+            held = true;
+            handlers.onFlag(i);
+          }, 450);
+        }, { passive: true });
+        btn.addEventListener('touchmove', () => clearTimeout(pressTimer), { passive: true });
+        const endTouch = (e) => {
+          clearTimeout(pressTimer);
+          touching = false;
+          if (held && e.cancelable) e.preventDefault();
         };
-        btn.addEventListener('touchend', clearPress);
-        btn.addEventListener('touchmove', clearPress);
-        btn.addEventListener('touchcancel', clearPress);
+        btn.addEventListener('touchend', endTouch, { passive: false });
+        btn.addEventListener('touchcancel', endTouch);
 
         row.appendChild(btn);
       }
@@ -102,12 +103,7 @@ export function renderBoard(game, grid, handlers) {
     }
   }
 
-  // Update cell states
-  for (let i = 0; i < total; i++) {
-    const btn = grid.querySelector(`[data-index="${i}"]`);
-    if (!btn) continue;
-    updateCell(game, btn, i);
-  }
+  grid.querySelectorAll('.cell').forEach((btn, i) => updateCell(game, btn, i));
 
   grid.classList.toggle('is-generating', game.phase === 'generating');
   grid.classList.toggle('is-won', game.phase === 'won');
@@ -129,7 +125,6 @@ function updateCell(game, btn, i) {
   btn.className = 'cell';
   btn.removeAttribute('data-n');
   btn.setAttribute('aria-label', cellAriaLabel(game, i));
-  btn.setAttribute('aria-pressed', flagged && !revealed ? 'true' : 'false');
 
   if (flagged && !revealed && game.phase !== 'lost') {
     btn.classList.add('is-flagged');
@@ -167,72 +162,25 @@ function updateCell(game, btn, i) {
   btn.textContent = String(adj);
 }
 
-/**
- * @param {import('./game.js').Game} game
- * @param {object} els
- */
-export function renderChrome(game, els) {
-  const { mineCountEl, timerEl, statusEl, difficultyEl, overlayEl, overlayTitle, overlayDesc } =
-    els;
-
-  if (mineCountEl) {
-    mineCountEl.textContent = String(Math.max(0, game.minesLeft()));
-  }
-  if (timerEl) {
-    timerEl.textContent = String(game.seconds).padStart(3, '0');
-  }
-
-  // Difficulty buttons
-  if (difficultyEl) {
-    difficultyEl.querySelectorAll('[data-difficulty]').forEach((btn) => {
-      const id = btn.getAttribute('data-difficulty');
-      const pressed = id === game.difficulty;
-      btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
-      btn.classList.toggle('is-active', pressed);
-    });
-  }
-
-  // Status text (visible)
-  if (statusEl) {
-    let text = t.statusReady;
-    if (game.phase === 'generating') {
-      text =
-        game.genAttempts > 0
-          ? t.statusGeneratingProgress(game.genAttempts)
-          : t.statusGenerating;
-    } else if (game.phase === 'playing') {
-      text = t.statusPlaying;
-    } else if (game.phase === 'won') {
-      text = t.statusWon;
-    } else if (game.phase === 'lost') {
-      text = t.statusLost;
-    }
-    statusEl.textContent = text;
-  }
-
-  // Overlay on win/loss — icon + title; foot status carries the short line
-  if (overlayEl) {
-    const show = game.phase === 'won' || game.phase === 'lost';
-    const wasHidden = overlayEl.hidden;
-    overlayEl.hidden = !show;
-    if (show) {
-      const won = game.phase === 'won';
-      overlayTitle.textContent = won ? t.wonTitle : t.lostTitle;
-      const iconEl = overlayEl.querySelector('#result-icon');
-      if (iconEl) {
-        iconEl.classList.toggle('is-lost', !won);
-        iconEl.innerHTML = won ? WIN_ICON_SVG : LOST_ICON_SVG;
-      }
-      if (overlayDesc) {
-        overlayDesc.textContent = '';
-        overlayDesc.hidden = true;
-      }
-      if (wasHidden) {
-        const again = overlayEl.querySelector('#btn-play-again');
-        again?.focus();
-      }
-    }
-  }
+export function renderTime(timer, seconds) {
+  timer.textContent = String(seconds).padStart(3, '0');
 }
 
-export { t };
+export function renderChrome(game, { mineCountEl, timerEl, statusEl, difficultyEl, again, reset }) {
+  const left = game.minesLeft();
+  mineCountEl.textContent = left < 0 ? '-' + String(-left).padStart(2, '0') : String(left).padStart(3, '0');
+  renderTime(timerEl, game.seconds);
+  difficultyEl.querySelectorAll('[data-difficulty]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.difficulty === game.difficulty));
+  });
+  reset.dataset.phase = game.phase;
+  const messages = {
+    generating: t.statusGenerating,
+    won: t.statusWon,
+    lost: t.statusLost,
+    idle: game.generationFailed ? t.statusGenFailed : '',
+  };
+  statusEl.textContent = messages[game.phase] || '';
+  statusEl.hidden = !statusEl.textContent;
+  again.hidden = game.phase !== 'won' && game.phase !== 'lost';
+}

@@ -1,0 +1,41 @@
+{
+  "board": {
+    "width": 3, "height": 3, "mineCount": 1,
+    "mineMap": [1, 0, 0, 0, 0, 0, 0, 0, 0],
+    "adj":     [9, 1, 0, 1, 1, 0, 0, 0, 0]
+  },
+  "flag": {
+    "input": { "flag": 4, "open": 8 },
+    "expected": {
+      "before": { "phase": "playing", "revealed": [0, 1, 1, 1, 0, 1, 1, 1, 1] },
+      "after": { "phase": "won", "minesLeft": 0 }
+    }
+  },
+  "chord": {
+    "input": { "number": 4, "flag": 1 },
+    "expected": { "phase": "lost", "explodedIndex": 0 }
+  },
+  "starts": [
+    { "level": "beginner", "start": 0, "expected": { "safe": [0, 1, 9, 10], "mines": 10 } },
+    { "level": "intermediate", "start": 17, "expected": { "safe": [0, 1, 2, 16, 17, 18, 32, 33, 34], "mines": 40 } },
+    { "level": "expert", "start": 479, "expected": { "safe": [448, 449, 478, 479], "mines": 99 } }
+  ],
+  "solver": {
+    "input": { "mineMap": [1, 0, 0], "adj": [9, 1, 0], "starts": [1, 2] },
+    "expected": [false, true]
+  },
+  "boundary": {
+    "input": {
+      "rows": [".......................F...F.......", "11111111111111111111113F4F4F......."],
+      "mines": 21
+    },
+    "expected": { "tooHard": true, "mines": [], "safe": [] }
+  },
+  "retry": {
+    "input": { "start": 8 },
+    "expected": [
+      { "phase": "idle", "failed": true },
+      { "phase": "won", "failed": false }
+    ]
+  }
+}

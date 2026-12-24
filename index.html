@@ -3,21 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta
-      name="description"
-      content="可推理完成的踩地雷 · No-Guess · 無障礙"
-    />
-    <title>可推理踩地雷</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307080c'/%3E%3Crect x='6' y='6' width='20' height='20' rx='5' fill='%237c9cff' fill-opacity='0.85'/%3E%3C/svg%3E"
-    />
+    <meta name="description" content="經典踩地雷，挑戰三種難度。根據數字找出地雷，翻開所有安全格就能過關！" />
+    <title>踩地雷</title>
+    <link rel="icon" href="assets/mine.svg" />
     <link rel="stylesheet" href="css/tokens.css" />
     <link rel="stylesheet" href="css/shell.css" />
     <link rel="stylesheet" href="css/board.css" />
@@ -25,182 +13,103 @@
   </head>
   <body>
     <a class="skip-link" href="#board">跳至棋盤</a>
-
-    <div class="bg-orbs" aria-hidden="true">
-      <span class="orb orb-a"></span>
-      <span class="orb orb-b"></span>
-    </div>
-
-    <div class="app">
-      <div class="console" role="application" aria-label="可推理踩地雷">
-        <header class="console-hud">
-          <div class="brand">
-            <div class="brand-mark" aria-hidden="true">
-              <svg class="brand-mark-svg" viewBox="0 0 16 16" focusable="false">
-                <rect x="1.5" y="1.5" width="5" height="5" rx="1" fill="currentColor" opacity="0.9" />
-                <rect x="9.5" y="1.5" width="5" height="5" rx="1" fill="currentColor" opacity="0.45" />
-                <rect x="1.5" y="9.5" width="5" height="5" rx="1" fill="currentColor" opacity="0.45" />
-                <path
-                  fill="currentColor"
-                  d="M10.2 9.2v5.6h.9V12h2.6l-.7-1.4.7-1.4h-2.6V9.2z"
-                />
-              </svg>
-            </div>
-            <h1>可推理踩地雷</h1>
-            <span
-              class="badge"
-              title="無需猜測即可完成"
-              >No-Guess</span
-            >
-          </div>
-
-          <div class="instruments" aria-label="遊戲狀態">
-            <div class="stat">
-              <span class="stat-label" id="mine-label">
-                <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                  <circle cx="8" cy="8" r="3.2" fill="currentColor" />
-                  <path
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.4"
-                    stroke-linecap="round"
-                    d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M3.6 12.4l1-1"
-                  />
-                </svg>
-                雷
-              </span>
-              <span
-                class="stat-value is-accent"
-                id="mine-count"
-                aria-labelledby="mine-label"
-                >10</span
-              >
-            </div>
-            <div class="stat">
-              <span class="stat-label" id="time-label">
-                <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                  <circle
-                    cx="8"
-                    cy="8.5"
-                    r="5.2"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.4"
-                  />
-                  <path
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.4"
-                    stroke-linecap="round"
-                    d="M8 5.8V8.5l2 1.2M6.2 2.4h3.6"
-                  />
-                </svg>
-                時間
-              </span>
-              <span class="stat-value" id="timer" aria-labelledby="time-label"
-                >000</span
-              >
-            </div>
-          </div>
-        </header>
-
-        <div class="console-controls" role="toolbar" aria-label="遊戲控制">
-          <div id="difficulty" class="segmented" role="group" aria-label="難度">
-            <button type="button" data-difficulty="beginner" aria-pressed="true">
-              初級
-            </button>
-            <button
-              type="button"
-              data-difficulty="intermediate"
-              aria-pressed="false"
-            >
-              中級
-            </button>
-            <button type="button" data-difficulty="expert" aria-pressed="false">
-              高級
-            </button>
-          </div>
-          <button type="button" id="btn-new" class="btn-primary">
-            <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-              <path
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M13.2 8A5.2 5.2 0 1 1 11 3.6"
-              />
-              <path fill="currentColor" d="M10.2 1.6v3.6h3.6" />
-            </svg>
-            <span>新遊戲</span>
-          </button>
-        </div>
-
-        <section class="board-stage" aria-label="棋盤區域">
-          <div class="board-well">
-            <div
-              id="board"
-              class="board"
-              role="grid"
-              aria-label="踩地雷棋盤"
-              aria-describedby="sr-help status-text"
-              aria-busy="false"
-              style="--cols: 9; --rows: 9"
-            ></div>
-          </div>
-
-          <div id="result-overlay" class="result-overlay" hidden>
-            <div
-              class="result-card"
-              role="dialog"
-              aria-labelledby="overlay-title"
-            >
-              <div
-                id="result-icon"
-                class="result-icon"
-                aria-hidden="true"
-              ></div>
-              <h2 id="overlay-title">恭喜</h2>
-              <p id="overlay-desc" class="sr-only" hidden></p>
-              <button type="button" id="btn-play-again" class="btn-primary">
-                <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                  <path
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M13.2 8A5.2 5.2 0 1 1 11 3.6"
-                  />
-                  <path fill="currentColor" d="M10.2 1.6v3.6h3.6" />
-                </svg>
-                <span>再玩一局</span>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <footer class="console-foot">
-          <p id="status-text" class="status-text">點選任一格開始</p>
-          <p class="help-line" id="help-line">
-            鍵盤：方向鍵 · Enter／空白 · F 插旗 · C 和弦 · N 新遊戲 · 1–3 難度
-          </p>
-        </footer>
+    <header class="app-bar">
+      <h1><img src="assets/mine.svg" alt="" width="42" height="42" />踩地雷</h1>
+      <div class="tools">
+        <button id="help" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14m0 3v.1"/></svg>
+          <span>遊戲說明</span>
+        </button>
+        <button id="sound" aria-label="音效" title="音效" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z"/>
+            <path class="on" d="M16 9q3 3 0 6m3-9q6 6 0 12"/>
+            <path class="off" d="m16 10 5 5m0-5-5 5"/>
+          </svg>
+        </button>
+        <button id="theme" aria-label="深色模式" title="深色模式" aria-pressed="false">
+          <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9.3 9.3 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/></svg>
+          <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>
+        </button>
       </div>
-    </div>
+    </header>
 
-    <p id="sr-help" class="sr-only">
-      鍵盤：方向鍵移動；Enter 或空白鍵開啟；F 插旗；C 快速開（和弦）；N 新遊戲；1–3
-      切換難度。
-    </p>
+    <main>
+      <div id="difficulty" role="group" aria-label="難度">
+        <button data-difficulty="beginner" aria-pressed="true" title="9 × 9，10 顆地雷">初級</button>
+        <button data-difficulty="intermediate" aria-pressed="false" title="16 × 16，40 顆地雷">中級</button>
+        <button data-difficulty="expert" aria-pressed="false" title="30 × 16，99 顆地雷">高級</button>
+      </div>
 
-    <div
-      id="live-status"
-      class="sr-only"
-      aria-live="polite"
-      aria-atomic="true"
-    ></div>
+      <section class="console" aria-label="遊戲區">
+        <img class="art buddy" src="assets/buddy.svg" alt="" />
+        <img class="art hill" src="assets/hill.svg" alt="" />
+        <div class="score">
+          <div class="stat" title="剩餘地雷">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path fill="#ff6359" d="M7 5c7-6 11 5 20 0v14c-9 5-13-6-20 0Z"/>
+              <path d="M7 4v24m-4 0h10"/>
+            </svg>
+            <span class="sr-only">剩餘地雷</span><span id="mine-count">010</span>
+          </div>
+          <button id="btn-new" title="新遊戲 (N)" aria-label="新遊戲">
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <g class="eyes" stroke-width="4"><path d="M17 14v7m14-7v7"/></g>
+              <path class="smile" d="M12 28c4 12 20 12 24 0"/>
+              <path class="sad" d="m12 14 8 8m0-8-8 8m16-8 8 8m0-8-8 8M14 36q10-13 20 0"/>
+              <path class="shades" fill="currentColor" d="M6 14h36l-3 10q-9 6-13-6h-4q-4 12-13 6Z"/>
+            </svg>
+          </button>
+          <div class="stat" title="遊戲時間（秒）">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M13 3h6m-3 0v4m8 3 2.5-2.5"/>
+              <circle cx="16" cy="18" r="11" fill="#9fcaff"/>
+              <path d="M16 11.5V18l4 2"/>
+            </svg>
+            <span class="sr-only">遊戲時間（秒）</span><span id="timer">000</span>
+          </div>
+        </div>
+        <div class="board-well">
+          <div id="board" class="board" role="grid" aria-label="踩地雷棋盤"
+            aria-describedby="sr-help status-text" aria-busy="false"></div>
+        </div>
+      </section>
 
+      <div class="foot">
+        <div class="hints">
+          <span><svg viewBox="0 0 20 24" aria-hidden="true"><rect x="3" y="2" width="14" height="20" rx="7"/><path d="M3 11h14M10 2v9"/><path fill="currentColor" d="M10 2q-7 0-7 9h7Z"/></svg>左鍵翻開</span>
+          <span><svg viewBox="0 0 20 24" aria-hidden="true"><rect x="3" y="2" width="14" height="20" rx="7"/><path d="M3 11h14M10 2v9"/><path fill="currentColor" d="M10 2q7 0 7 9h-7Z"/></svg>右鍵插旗</span>
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 5 14 2-6 6-2Z M3 3l2 2M9 1v3M1 9h3m9-4 2-2M3 15l2-2"/></svg>雙擊快開</span>
+        </div>
+        <p class="touch-hints">輕點翻開　·　長按插旗　·　連點兩下快開</p>
+        <p id="status-text" hidden></p>
+        <button id="btn-play-again" hidden>再玩一局</button>
+      </div>
+    </main>
+
+    <dialog id="instructions" aria-labelledby="help-title">
+      <form method="dialog">
+        <h2 id="help-title">遊戲說明</h2>
+        <button aria-label="關閉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+      </form>
+      <p>翻開所有沒有地雷的格子就能過關。第一格一定安全，數字代表周圍八格裡有幾顆地雷。</p>
+      <dl>
+        <dt>翻開</dt><dd>按左鍵或輕點格子。踩到地雷就結束。</dd>
+        <dt>插旗</dt><dd>按右鍵或長按，標記可能有地雷的位置。再按一次就能拔旗。</dd>
+        <dt>快開</dt><dd>當周圍的旗子數量和數字相同，雙擊數字就能翻開周圍沒插旗的格子。插錯旗也會踩到地雷。</dd>
+        <dt>新遊戲</dt><dd>按笑臉或切換難度，重新開始。</dd>
+      </dl>
+      <details>
+        <summary>鍵盤操作</summary>
+        <p>方向鍵移動，Enter 或空白鍵翻開，F 或 Shift＋空白鍵插旗，C 快開。按 N 重新開始，按 1、2、3 切換難度。</p>
+      </details>
+      <details>
+        <summary>為什麼不用猜？</summary>
+        <p>第一格和周圍都不會有地雷。每局開始前，遊戲會先根據數字和剩餘雷數試解，只保留能一步步推理過關的棋盤。</p>
+      </details>
+    </dialog>
+    <p id="sr-help" class="sr-only">方向鍵移動，Enter 或空白鍵翻開，F 插旗，C 快開，N 新遊戲，1 到 3 切換難度。</p>
+    <div id="live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
     <script type="module" src="js/main.js"></script>
   </body>
 </html>

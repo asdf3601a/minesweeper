@@ -118,15 +118,16 @@ export function computeAdj(width, height, mineMap) {
  * @param {Uint8Array} adj
  * @param {Uint8Array} revealed 0/1
  * @param {number} startIndex
+ * @param {Uint8Array} [flagged] cells protected by player flags
  * @returns {number[]} newly revealed indices
  */
-export function floodReveal(width, height, adj, revealed, startIndex) {
+export function floodReveal(width, height, adj, revealed, startIndex, flagged) {
   const opened = [];
   if (revealed[startIndex] || adj[startIndex] === 9) return opened;
   const stack = [startIndex];
   while (stack.length) {
     const i = stack.pop();
-    if (revealed[i]) continue;
+    if (revealed[i] || flagged?.[i]) continue;
     revealed[i] = 1;
     opened.push(i);
     if (adj[i] === 0) {
