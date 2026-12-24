@@ -18,26 +18,14 @@ export class Game {
    * @param {object} hooks
    * @param {() => void} hooks.onChange
    * @param {(msg: string) => void} [hooks.onAnnounce]
-   * @param {(info: { attempts: number }) => void} [hooks.onProgress]
+   * @param {() => void} [hooks.onTick]
    */
   constructor(hooks) {
     this.hooks = hooks;
     this.difficulty = 'beginner';
     /** @type {GamePhase} */
     this.phase = 'idle';
-    this.width = 9;
-    this.height = 9;
-    this.mineCount = 10;
-    this.mineMap = null;
-    this.adj = null;
-    this.revealed = null;
-    this.flagged = null;
-    this.startIndex = -1;
-    this.seconds = 0;
     this._timer = null;
-    this.explodedIndex = -1;
-    this.genAttempts = 0;
-    this.genMs = 0;
     this.resetBoardMeta();
   }
 
@@ -54,8 +42,7 @@ export class Game {
     this.startIndex = -1;
     this.seconds = 0;
     this.explodedIndex = -1;
-    this.genAttempts = 0;
-    this.genMs = 0;
+    this.generationFailed = false;
     this._stopTimer();
   }
 
@@ -64,11 +51,8 @@ export class Game {
    */
   setDifficulty(id) {
     if (!DIFFICULTIES[id]) return;
-    sharedGenerator.cancel();
     this.difficulty = id;
-    this.phase = 'idle';
-    this.resetBoardMeta();
-    this._emit();
+    this.newGame();
   }
 
   newGame() {
@@ -99,7 +83,7 @@ export class Game {
       return;
     }
 
-    floodReveal(this.width, this.height, this.adj, this.revealed, index);
+    floodReveal(this.width, this.height, this.adj, this.revealed, index, this.flagged);
     this._checkWin();
     this._emit();
   }
@@ -108,11 +92,7 @@ export class Game {
    * @param {number} index
    */
   toggleFlag(index) {
-    if (this.phase === 'won' || this.phase === 'lost' || this.phase === 'generating') return;
-    if (this.phase === 'idle') {
-      // Allow flagging before start? Usually no — ignore until playing
-      return;
-    }
+    if (this.phase !== 'playing') return;
     if (this.revealed[index]) return;
     this.flagged[index] = this.flagged[index] ? 0 : 1;
     this._emit();
@@ -141,7 +121,7 @@ export class Game {
         this._lose(j);
         return;
       }
-      floodReveal(this.width, this.height, this.adj, this.revealed, j);
+      floodReveal(this.width, this.height, this.adj, this.revealed, j, this.flagged);
     }
     this._checkWin();
     this._emit();
@@ -157,48 +137,38 @@ export class Game {
   async _firstClick(index) {
     this.phase = 'generating';
     this.startIndex = index;
-    this.genAttempts = 0;
+    this.generationFailed = false;
     this._emit();
     this._announce('statusGenerating');
 
+    let result;
     try {
-      const result = await sharedGenerator.generate(
-        {
-          width: this.width,
-          height: this.height,
-          mines: this.mineCount,
-          startIndex: index,
-        },
-        (info) => {
-          this.genAttempts = info.attempts;
-          this.hooks.onProgress?.(info);
-          this._emit();
-        },
-      );
+      result = await sharedGenerator.generate({
+        width: this.width,
+        height: this.height,
+        mines: this.mineCount,
+        startIndex: index,
+      });
+    } catch (error) {
+      if (error?.message === 'cancelled') return;
+    }
 
-      if (!result.ok) {
-        this.phase = 'idle';
-        this._emit();
-        this._announce('statusGenFailed');
-        return;
-      }
-
-      this.mineMap = Uint8Array.from(result.mineMap);
-      this.adj = Uint8Array.from(result.adj);
-      this.genAttempts = result.attempts;
-      this.genMs = result.ms;
-      this.phase = 'playing';
-      this._startTimer();
-      floodReveal(this.width, this.height, this.adj, this.revealed, index);
-      this._checkWin();
-      this._emit();
-      this._announce('statusPlaying');
-    } catch (e) {
-      if (String(e?.message || e) === 'cancelled') return;
+    if (!result?.ok) {
       this.phase = 'idle';
+      this.generationFailed = true;
       this._emit();
       this._announce('statusGenFailed');
+      return;
     }
+
+    this.mineMap = Uint8Array.from(result.mineMap);
+    this.adj = Uint8Array.from(result.adj);
+    this.phase = 'playing';
+    this._startTimer();
+    floodReveal(this.width, this.height, this.adj, this.revealed, index, this.flagged);
+    this._checkWin();
+    this._emit();
+    if (this.phase === 'playing') this._announce('statusPlaying');
   }
 
   _checkWin() {
@@ -231,9 +201,10 @@ export class Game {
   _startTimer() {
     this._stopTimer();
     this.seconds = 0;
+    this._startedAt = performance.now();
     this._timer = setInterval(() => {
-      this.seconds++;
-      this._emit();
+      this.seconds = Math.floor((performance.now() - this._startedAt) / 1000);
+      this.hooks.onTick?.();
     }, 1000);
   }
 

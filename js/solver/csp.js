@@ -90,7 +90,8 @@ export function cspForce(width, height, adj, revealed, flagged, totalMines) {
 
   forceFromResults(componentResults);
 
-  if (componentResults.length > 0 && componentResults.length <= 8) {
+  // Partial enumeration cannot account for the mines in skipped components.
+  if (componentResults.length === components.length && components.length <= 8) {
     const filtered = filterByGlobalMines(componentResults, remainingMines, interior);
     if (filtered) forceFromResults(filtered);
   }

@@ -37,7 +37,12 @@ export function setupGridKeyboard(grid, game, actions) {
     setFocus(nr * game.width + nc);
   }
 
+  grid.addEventListener('focusin', (e) => {
+    if (e.target.hasAttribute('data-index')) setFocus(Number(e.target.dataset.index), false);
+  });
+
   grid.addEventListener('keydown', (e) => {
+    if (e.altKey || e.metaKey || (e.ctrlKey && !['Home', 'End'].includes(e.key))) return;
     const target = e.target;
     if (!(target instanceof HTMLElement) || !target.hasAttribute('data-index')) return;
 
@@ -105,9 +110,11 @@ export function setupGridKeyboard(grid, game, actions) {
     syncTabIndex() {
       const total = game.width * game.height;
       if (focusIndex >= total) focusIndex = 0;
-      for (let i = 0; i < total; i++) {
-        const btn = cellButton(i);
-        if (btn) btn.tabIndex = i === focusIndex ? 0 : -1;
+      const previous = grid.querySelector('[tabindex="0"]');
+      const current = cellButton(focusIndex);
+      if (previous !== current) {
+        if (previous) previous.tabIndex = -1;
+        if (current) current.tabIndex = 0;
       }
     },
   };
